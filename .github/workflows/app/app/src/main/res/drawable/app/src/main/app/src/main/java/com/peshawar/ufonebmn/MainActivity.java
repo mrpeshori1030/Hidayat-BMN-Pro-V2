@@ -29,8 +29,9 @@ public class MainActivity extends AppCompatActivity {
     private Button btnHunt, btnWeb, btnFromDt, btnToDt, btnWaLock, btnSearchMan, btnAutoWa;
     private TextView tvStats, tvStatus, tvLive, tvNotice, tvLockTitle, tvLockMsg, tvDev;
     private String mode = "CODE9", fromDate = "ALL", toDate = "ALL", offer = "Classic Offer", waAdmin = "923359005000", devId = "HDY-0000", uName = "", uPhone = "";
-    private int trialDays = 7, paidDays = 0, dMin = 2800, dMax = 4000, scanned = 0, seqLen = 4, listIdx = 0;
-    private boolean hunting = false, webVis = false, locked = false, autoWa = true;
+    private String activeSearchQ = "", lastRawSnap = "";
+    private int trialDays = 7, paidDays = 0, dMin = 4800, dMax = 6200, scanned = 0, seqLen = 4, listIdx = 0;
+    private boolean hunting = false, webVis = false, locked = false, autoWa = true, busySearch = false;
     private long seqStart = 2324, seqCur = 2324, seqEnd = 9999999L, loopCnt = 0;
     private final ArrayList<String> seqList = new ArrayList<>();
     private final ArrayList<String> nums = new ArrayList<>(), dts = new ArrayList<>(), tgs = new ArrayList<>();
@@ -43,11 +44,15 @@ public class MainActivity extends AppCompatActivity {
     private final Runnable huntTask = new Runnable() {
         @Override public void run() {
             if (!hunting || locked) return;
+            if (busySearch) {
+                h.postDelayed(this, 1200);
+                return;
+            }
             if (webView != null) { webView.onResume(); webView.resumeTimers(); }
             String q = nextPattern(); loopCnt++;
             tvLive.setText(("CODE9".equals(mode) ? "0330-0337 + 9" : "GOLDEN SCAN") + ": \"" + q + "\" • #" + loopCnt);
-            scrapeJS(q);
-            h.postDelayed(this, dMin + rnd.nextInt(Math.max(400, dMax - dMin)));
+            scrapeJS(q, false);
+            h.postDelayed(this, dMin + rnd.nextInt(Math.max(500, dMax - dMin)));
         }
     };
 
@@ -81,9 +86,9 @@ public class MainActivity extends AppCompatActivity {
             });
             r2.addView(tvDev); r2.addView(btnAutoWa); hdr.addView(r2);
 
-            tvNotice = txt("My WhatsApp: " + (uPhone.isEmpty() ? "Set Below" : uPhone) + " • Background Active", "#F5D06F", 11);
+            tvNotice = txt("My WhatsApp: " + (uPhone.isEmpty() ? "Set Below" : uPhone) + " • Normal Website Speed", "#F5D06F", 11);
             tvStats = txt("Scanned: 0  |  Saved: 0", "#FFFFFF", 12);
-            tvLive = txt("Golden Series Button Dabaye Ya Manual Digits Check Karein", "#38BDF8", 11);
+            tvLive = txt("Golden Series Button Dabaye Ya 4-7 Hindse Check Karein", "#38BDF8", 11);
             hdr.addView(tvNotice); hdr.addView(tvStats); hdr.addView(tvLive);
             root.addView(hdr);
 
@@ -93,7 +98,7 @@ public class MainActivity extends AppCompatActivity {
             buildPresetButtons();
 
             LinearLayout cMan = row(1, 3); cMan.setBackground(box("#172554", "#3B82F6", 9)); cMan.setPadding(dp(4), dp(4), dp(4), dp(4));
-            etManual = inp("Koi Bhi Digits Manual (e.g. 5551234)", "#93C5FD", "#0F172A", "#60A5FA", 44);
+            etManual = inp("4 se 7 Hindse Manual (e.g. 5551234)", "#93C5FD", "#0F172A", "#60A5FA", 44);
             etManual.setInputType(InputType.TYPE_CLASS_NUMBER); etManual.setFilters(new InputFilter[]{new InputFilter.LengthFilter(7)});
             etManual.setLayoutParams(new LinearLayout.LayoutParams(0, dp(44), 1.35f));
             btnSearchMan = btn("🔍 MANUAL FINDER", "#2563EB", "#93C5FD", 12, 44);
@@ -101,10 +106,11 @@ public class MainActivity extends AppCompatActivity {
             btnSearchMan.setOnClickListener(v -> {
                 if (locked) return;
                 String d = etManual.getText().toString().trim();
-                if (d.isEmpty()) { Toast.makeText(this, "Koi bhi digits likhein!", Toast.LENGTH_SHORT).show(); return; }
+                if (d.length() < 1 || d.length() > 7) { Toast.makeText(this, "1 se 7 hindse likhein!", Toast.LENGTH_SHORT).show(); return; }
                 if (hunting) toggleHunt();
-                mode = "MANUAL47"; btnSearchMan.setText("⏳ CHECKING...");
-                tvLive.setText("Manual Check: \"" + d + "\" (Har Code Mein Search...)"); scrapeJS(d);
+                mode = "MANUAL47"; btnSearchMan.setText("⏳ SEARCHING...");
+                tvLive.setText("Manual Check: \"" + d + "\" (Tasalli Se Check Ho Raha Hai...)");
+                scrapeJS(d, true);
             });
             cMan.addView(etManual); cMan.addView(btnSearchMan); root.addView(cMan);
 
@@ -173,7 +179,7 @@ public class MainActivity extends AppCompatActivity {
                 uName = etName.getText().toString().trim(); uPhone = etPhone.getText().toString().trim();
                 if (uName.isEmpty() || uPhone.length() < 10) { Toast.makeText(this, "Sahi Naam aur Number likhein!", Toast.LENGTH_SHORT).show(); return; }
                 getSharedPreferences("HBMN", MODE_PRIVATE).edit().putString("n", uName).putString("p", uPhone).apply();
-                tvNotice.setText("My WhatsApp: " + uPhone + " • Background Active");
+                tvNotice.setText("My WhatsApp: " + uPhone + " • Normal Website Speed");
                 registerOverlay.setVisibility(View.GONE); checkLock();
             });
             registerOverlay.addView(bReg); registerOverlay.setVisibility(uName.isEmpty() ? View.VISIBLE : View.GONE);
@@ -374,9 +380,11 @@ public class MainActivity extends AppCompatActivity {
             WebSettings ws = webView.getSettings(); ws.setJavaScriptEnabled(true); ws.setDomStorageEnabled(true);
             ws.setUserAgentString("Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36");
             webView.addJavascriptInterface(new Object() {
-                @JavascriptInterface public void onFound(String j, String q) {
+                @JavascriptInterface public void onFound(String j, String q, boolean isManual) {
                     h.post(() -> {
+                        busySearch = false;
                         try {
+                            if (!q.equals(activeSearchQ)) return;
                             JSONArray a = new JSONArray(j);
                             long now = System.currentTimeMillis();
                             String td = new SimpleDateFormat("dd-MMM-yyyy", Locale.US).format(new Date(now));
@@ -386,34 +394,34 @@ public class MainActivity extends AppCompatActivity {
                                 String n = a.getString(i); scanned++;
                                 boolean okPfx = n.length() == 11 && n.startsWith("033") && n.charAt(3) >= '0' && n.charAt(3) <= '7';
                                 boolean match = false;
-                                if ("CODE9".equals(mode)) {
-                                    match = okPfx && n.charAt(4) == '9' && (q.isEmpty() || n.substring(4).contains(q));
-                                } else if ("MANUAL47".equals(mode)) {
+                                if (isManual) {
                                     match = okPfx && n.contains(q);
                                     if (match) hitManual = true;
+                                } else if ("CODE9".equals(mode)) {
+                                    match = okPfx && n.charAt(4) == '9' && (q.isEmpty() || n.substring(4).contains(q));
                                 } else {
                                     match = okPfx && (q.isEmpty() || n.contains(q));
                                 }
-                                if (match && !seen.contains(n)) {
-                                    String tag = "CODE9".equals(mode) ? n.substring(0, 4) + "-9 + " + q : ("Match: " + q);
-                                    seen.add(n); nums.add(n); dts.add(td); tms.add(now); tgs.add(tag);
-                                    added = true;
-                                    freshBatch.append("*").append(n).append("* (").append(tag).append(")\n");
-                                    notifyNewNumber(n, tag);
+                                if (match) {
+                                    String tag = isManual ? ("Manual: " + q) : ("CODE9".equals(mode) ? n.substring(0, 4) + "-9 + " + q : ("Match: " + q));
+                                    if (!seen.contains(n)) {
+                                        seen.add(n); nums.add(n); dts.add(td); tms.add(now); tgs.add(tag);
+                                        added = true;
+                                        freshBatch.append("*").append(n).append("* (").append(tag).append(")\n");
+                                        notifyNewNumber(n, tag);
+                                    } else if (isManual) {
+                                        freshBatch.append("*").append(n).append("* (").append(tag).append(")\n");
+                                    }
                                 }
                             }
-                            if ("MANUAL47".equals(mode)) {
+                            if (isManual) {
                                 btnSearchMan.setText("🔍 MANUAL FINDER");
-                                tvLive.setText(hitManual ? "✅ MIL GAYA: \"" + q + "\" WhatsApp & Desktop Par Save!" : "❌ \"" + q + "\" Available Nahi — Naya Likhein");
+                                tvLive.setText(hitManual ? "✅ MIL GAYA: \"" + q + "\" Desktop & WhatsApp Par Bhej Diya!" : "❌ \"" + q + "\" Available Nahi — Naya Likhein");
                             }
-                            if (added) {
-                                saveData();
-                                refreshUI();
-                                if (autoWa && freshBatch.length() > 0) {
-                                    sendToMyWhatsApp("🔥 *New Ufone Number Found:*\n\n" + freshBatch.toString());
-                                }
-                            } else {
-                                refreshUI();
+                            if (added) saveData();
+                            refreshUI();
+                            if ((added || isManual) && autoWa && freshBatch.length() > 0) {
+                                sendToMyWhatsApp("🔥 *Ufone Number Found (" + q + "):*\n\n" + freshBatch.toString());
                             }
                         } catch (Throwable ignored) {}
                     });
@@ -430,9 +438,11 @@ public class MainActivity extends AppCompatActivity {
         } catch (Throwable ignored) {}
     }
 
-    private void scrapeJS(String q) {
+    private void scrapeJS(String q, boolean isManual) {
         if (webView == null) return;
-        String js = "(function(){document.querySelectorAll('div,button,span,a,label').forEach(e=>{var t=(e.innerText||'').trim();if(t.indexOf('" + offer + "')===0||t==='Anywhere')e.click();});document.querySelectorAll('input').forEach(i=>{var p=(i.placeholder||'').toLowerCase();if(p.indexOf('digit')!==-1||p.indexOf('enter')!==-1){i.value='" + q + "';i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}));}});var c=false;document.querySelectorAll('button,a,span,div').forEach(b=>{if((b.innerText||'').trim()==='Search'){b.click();c=true;}});if(!c)document.querySelectorAll('button,a,span,div').forEach(b=>{if((b.innerText||'').indexOf('Refresh')!==-1)b.click();});setTimeout(function(){var m=(document.body.innerText||'').match(/033\\d{8}/g)||[];HidayatHunter.onFound(JSON.stringify(m),'" + q + "');},2100);})();";
+        busySearch = true;
+        activeSearchQ = q;
+        String js = "(function(){var oldSnap=(document.body.innerText||'').match(/033\\d{8}/g)||[];var oldStr=oldSnap.join(',');document.querySelectorAll('div,button,span,a,label').forEach(e=>{var t=(e.innerText||'').trim();if(t.indexOf('" + offer + "')===0||t==='Anywhere')e.click();});var inpEl=null;document.querySelectorAll('input').forEach(i=>{var p=(i.placeholder||'').toLowerCase();if(p.indexOf('digit')!==-1||p.indexOf('enter')!==-1){inpEl=i;}});if(inpEl){inpEl.focus();inpEl.value='';inpEl.dispatchEvent(new Event('input',{bubbles:true}));inpEl.value='" + q + "';inpEl.dispatchEvent(new Event('input',{bubbles:true}));inpEl.dispatchEvent(new Event('change',{bubbles:true}));}var c=false;document.querySelectorAll('button,a,span,div').forEach(b=>{if((b.innerText||'').trim()==='Search'){b.click();c=true;}});if(!c)document.querySelectorAll('button,a,span,div').forEach(b=>{if((b.innerText||'').indexOf('Refresh')!==-1)b.click();});setTimeout(function(){var m=(document.body.innerText||'').match(/033\\d{8}/g)||[];var curStr=m.join(',');if(curStr===oldStr&&'" + q + "'!==''){setTimeout(function(){var m2=(document.body.innerText||'').match(/033\\d{8}/g)||[];HidayatHunter.onFound(JSON.stringify(m2),'" + q + "'," + isManual + ");},1600);}else{HidayatHunter.onFound(JSON.stringify(m),'" + q + "'," + isManual + ");}},3200);})();";
         webView.evaluateJavascript(js, null);
     }
 
@@ -506,6 +516,7 @@ public class MainActivity extends AppCompatActivity {
     private void toggleHunt() {
         if (locked) return;
         hunting = !hunting;
+        busySearch = false;
         btnHunt.setText(hunting ? "⏹ STOP HUNTING" : "▶ START AUTO HUNT");
         btnHunt.setBackground(pressBox(hunting ? "#DC2626" : "#16A34A", hunting ? "#FCA5A5" : "#4ADE80", 10));
         setBgMode(hunting);
