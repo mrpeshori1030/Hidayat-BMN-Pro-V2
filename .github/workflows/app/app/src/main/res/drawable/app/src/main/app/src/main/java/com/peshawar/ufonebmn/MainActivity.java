@@ -615,4 +615,396 @@ public class MainActivity extends AppCompatActivity {
                         stepCounter = 0;
                         etCustomDigits.setText("CODE9".equals(activeMode) ? "9" : padZeros(seqStart, seqLen));
                         if (!isHunting) toggleHunt();
-                    } catch (Throwable ignored)
+                    } catch (Throwable ignored) {}
+                });
+                if (currentRow != null) currentRow.addView(b);
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private void fetchRemoteConfig() {
+        new Thread(() -> {
+            try {
+                URL url = new URL(CONFIG_URL + "?t=" + System.currentTimeMillis());
+                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                conn.setConnectTimeout(5000);
+                conn.setReadTimeout(5000);
+                BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream()));
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = br.readLine()) != null) sb.append(line);
+                br.close();
+
+                final JSONObject cfg = new JSONObject(sb.toString());
+                final String status = cfg.optString("status", "ON").trim().toUpperCase();
+                final String wa = cfg.optString("whatsapp", "923359005000").trim();
+                final int trDays = cfg.optInt("trial_days", 7);
+                final String notice = cfg.optString("notice", "");
+                targetOffer = cfg.optString("offer", "Classic Offer");
+                delayMin = cfg.optInt("delay_min_ms", 3800);
+                delayMax = cfg.optInt("delay_max_ms", 5500);
+                final JSONObject usersObj = cfg.optJSONObject("users");
+                final JSONArray presets = cfg.optJSONArray("presets");
+
+                handler.post(() -> {
+                    if (!wa.isEmpty()) adminWhatsApp = wa;
+                    trialDays = trDays;
+                    if (!notice.isEmpty()) tvNoticeBanner.setText(notice);
+                    if (presets != null && presets.length() > 0) renderPresetButtons(presets);
+
+                    paidDaysGranted = (usersObj != null) ? usersObj.optInt(deviceId, 0) : 0;
+
+                    if ("OFF".equals(status)) {
+                        isAppLocked = true;
+                        if (isHunting) toggleHunt();
+                        tvLockTitle.setText("⛔ APP LOCKED BY HIDAYAT ADMIN");
+                        tvLockReason.setText("Yeh application filhal admin ki taraf se band ki gayi hai.\nDubara chalu hone par khud khul jayegi.\n\nDevice ID: " + deviceId);
+                        btnWhatsAppAdmin.setText("💬 WHATSAPP HIDAYAT ADMIN (+" + adminWhatsApp + ")");
+                        lockOverlay.setVisibility(View.VISIBLE);
+                        tvStatusBadge.setText("● LOCKED");
+                        tvStatusBadge.setTextColor(Color.parseColor("#EF4444"));
+                    } else {
+                        evaluateAccessLock();
+                    }
+                });
+            } catch (Throwable ignored) {}
+        }).start();
+    }
+
+    private void activateCustom(String raw) {
+        activeMode = "CUSTOM";
+        stepCounter = 0;
+        seqStart = Long.parseLong(raw);
+        seqCurrent = seqStart;
+        seqEnd = seqStart + 100000;
+        seqStep = 1;
+        seqLen = raw.length();
+    }
+
+    private String getNextQuery() {
+        if (seqCurrent > seqEnd) seqCurrent = seqStart;
+        String q = padZeros(seqCurrent, seqLen);
+        seqCurrent += seqStep;
+        return q;
+    }
+
+    private String padZeros(long val, int len) {
+        String s = String.valueOf(val);
+        while (s.length() < len) s = "0" + s;
+        return s;
+    }
+
+    private void toggleHunt() {
+        if (isAppLocked) return;
+        isHunting = !isHunting;
+        if (isHunting) {
+            btnHunt.setText("⏹ STOP HUNTING");
+            btnHunt.setBackground(box("#DC2626", "#FCA5A5", 10));
+            tvStatusBadge.setText("● HUNTING");
+            handler.removeCallbacks(huntRunnable);
+            handler.post(huntRunnable);
+        } else {
+            btnHunt.setText("▶ START AUTO HUNT");
+            btnHunt.setBackground(box("#16A34A", "#4ADE80", 10));
+            evaluateAccessLock();
+            handler.removeCallbacks(huntRunnable);
+        }
+    }
+
+    private void runUfoneScraperJS(String query) {
+        if (webView == null) return;
+        try {
+            String js = "(function(){"
+                    + "document.querySelectorAll('div,button,span,a,label').forEach(e=>{"
+                    + "  var t=(e.innerText||'').trim();"
+                    + "  if(t.indexOf('" + targetOffer + "')===0 || t==='Anywhere'){ e.click(); }"
+                    + "});"
+                    + "document.querySelectorAll('input').forEach(i=>{"
+                    + "  var p=(i.placeholder||'').toLowerCase();"
+                    + "  if(p.indexOf('digit')!==-1 || p.indexOf('enter')!==-1){"
+                    + "    i.value='" + query + "';"
+                    + "    i.dispatchEvent(new Event('input',{bubbles:true}));"
+                    + "    i.dispatchEvent(new Event('change',{bubbles:true}));"
+                    + "  }"
+                    + "});"
+                    + "var clicked=false;"
+                    + "document.querySelectorAll('button,a,span,div').forEach(b=>{"
+                    + "  if((b.innerText||'').trim()==='Search'){ b.click(); clicked=true; }"
+                    + "});"
+                    + "if(!clicked){"
+                    + "  document.querySelectorAll('button,a,span,div').forEach(b=>{"
+                    + "    if((b.innerText||'').indexOf('Refresh')!==-1){ b.click(); }"
+                    + "  });"
+                    + "}"
+                    + "setTimeout(function(){"
+                    + "  var text = document.body.innerText || '';"
+                    + "  var matches = text.match(/033\\d{8}/g) || [];"
+                    + "  HidayatHunter.onNumbersFound(JSON.stringify(matches), '" + query + "');"
+                    + "}, 2500);"
+                    + "})();";
+            webView.evaluateJavascript(js, null);
+        } catch (Throwable ignored) {}
+    }
+
+    private boolean isValidUfonePrefix(String full11) {
+        if (full11 == null || full11.length() != 11) return false;
+        String c = full11.substring(0, 4);
+        return c.equals("0330") || c.equals("0331") || c.equals("0332") || c.equals("0333")
+                || c.equals("0334") || c.equals("0335") || c.equals("0336") || c.equals("0337");
+    }
+
+    private class Bridge {
+        @JavascriptInterface
+        public void onNumbersFound(String jsonArr, String searchedSeries) {
+            handler.post(() -> {
+                try {
+                    JSONArray arr = new JSONArray(jsonArr);
+                    String today = new SimpleDateFormat("dd-MMM-yyyy", Locale.getDefault()).format(new Date());
+                    boolean isNewSaved = false;
+                    boolean manualExactMatched = false;
+
+                    for (int i = 0; i != arr.length(); i++) {
+                        String full11 = arr.getString(i);
+                        totalScanned++;
+
+                        if ("EXACT7".equals(activeMode) && isValidUfonePrefix(full11) && full11.endsWith(searchedSeries)) {
+                            manualExactMatched = true;
+                        }
+
+                        if (seenNumbers.contains(full11)) continue;
+
+                        boolean matched = false;
+                        String tag = searchedSeries;
+
+                        if ("CODE9".equals(activeMode)) {
+                            if (isValidUfonePrefix(full11) && full11.charAt(4) == '9') {
+                                matched = true;
+                                tag = full11.substring(0, 4) + "-9";
+                            }
+                        } else if ("EXACT7".equals(activeMode)) {
+                            if (isValidUfonePrefix(full11) && full11.endsWith(searchedSeries)) {
+                                matched = true;
+                                tag = "7-Digit Match (" + full11.substring(0, 4) + "): " + searchedSeries;
+                            }
+                        } else {
+                            if (searchedSeries.isEmpty() || full11.contains(searchedSeries)) {
+                                matched = true;
+                                tag = "Series: " + searchedSeries;
+                            }
+                        }
+
+                        if (matched) {
+                            seenNumbers.add(full11);
+                            savedNumbers.add(full11);
+                            savedDates.add(today);
+                            savedTags.add(tag);
+                            isNewSaved = true;
+                        }
+                    }
+
+                    if ("EXACT7".equals(activeMode)) {
+                        btnSearch7.setText("🔍 7-DIGIT FINDER");
+                        if (manualExactMatched) {
+                            tvLiveSeries.setText("✅ MIL GAYA: \"" + searchedSeries + "\" Available Hai! (Ruk Gaya)");
+                            Toast.makeText(MainActivity.this, "✅ Number Mil Gaya Aur Save Ho Gaya!", Toast.LENGTH_LONG).show();
+                        } else {
+                            tvLiveSeries.setText("❌ \"" + searchedSeries + "\" (0330-0337) Mein Available Nahi — Naya Number Likhein");
+                            Toast.makeText(MainActivity.this, "❌ Available Nahi Hai — Doosra Number Likhein", Toast.LENGTH_SHORT).show();
+                        }
+                    }
+
+                    if (isNewSaved) savePermanentBackup();
+                    refreshUI();
+                } catch (Throwable ignored) {
+                    if ("EXACT7".equals(activeMode)) btnSearch7.setText("🔍 7-DIGIT FINDER");
+                }
+            });
+        }
+    }
+
+    private void cycleDateFilter() {
+        ArrayList<String> uniqueDates = new ArrayList<>();
+        uniqueDates.add("ALL");
+        for (int i = 0; i != savedDates.size(); i++) {
+            String d = savedDates.get(i);
+            if (!uniqueDates.contains(d)) uniqueDates.add(d);
+        }
+        int idx = uniqueDates.indexOf(selectedDateFilter);
+        selectedDateFilter = uniqueDates.get((idx + 1) % uniqueDates.size());
+        btnDateFilter.setText("📅 DATE HISTORY: " + selectedDateFilter + " (TAP TO CHANGE)");
+        refreshUI();
+    }
+
+    private void refreshUI() {
+        tvStats.setText("Scanned: " + totalScanned + "  |  Saved: " + savedNumbers.size());
+        listContainer.removeAllViews();
+
+        int countShown = 0;
+        for (int i = savedNumbers.size() - 1; i >= 0; i--) {
+            final String num = savedNumbers.get(i);
+            final String dt = savedDates.get(i);
+            final String tg = savedTags.get(i);
+
+            if (!"ALL".equals(selectedDateFilter) && !selectedDateFilter.equals(dt)) continue;
+            countShown++;
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setBackground(box("#13233D", "#334155", 8));
+            row.setPadding(dp(10), dp(7), dp(10), dp(7));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.setMargins(0, 0, 0, dp(4));
+            row.setLayoutParams(lp);
+
+            LinearLayout infoCol = new LinearLayout(this);
+            infoCol.setOrientation(LinearLayout.VERTICAL);
+            infoCol.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+
+            TextView tvNum = new TextView(this);
+            tvNum.setText(countShown + ".  " + num);
+            tvNum.setTextColor(Color.WHITE);
+            tvNum.setTextSize(15);
+            tvNum.setTypeface(null, Typeface.BOLD);
+
+            TextView tvMeta = new TextView(this);
+            tvMeta.setText(dt + "  •  " + tg);
+            tvMeta.setTextColor(Color.parseColor("#94A3B8"));
+            tvMeta.setTextSize(10);
+
+            infoCol.addView(tvNum);
+            infoCol.addView(tvMeta);
+
+            TextView btnCopyOne = new TextView(this);
+            btnCopyOne.setText("COPY");
+            btnCopyOne.setTextColor(Color.parseColor("#4ADE80"));
+            btnCopyOne.setTextSize(11);
+            btnCopyOne.setTypeface(null, Typeface.BOLD);
+            btnCopyOne.setBackground(box("#064E3B", "#10B981", 10));
+            btnCopyOne.setPadding(dp(10), dp(5), dp(10), dp(5));
+
+            row.addView(infoCol);
+            row.addView(btnCopyOne);
+            row.setOnClickListener(v -> copyText(num, "Copied: " + num));
+            listContainer.addView(row);
+        }
+    }
+
+    private void savePermanentBackup() {
+        try {
+            JSONArray a = new JSONArray();
+            for (int i = 0; i != savedNumbers.size(); i++) {
+                JSONObject o = new JSONObject();
+                o.put("n", savedNumbers.get(i));
+                o.put("d", savedDates.get(i));
+                o.put("t", savedTags.get(i));
+                a.put(o);
+            }
+            String json = a.toString();
+            getSharedPreferences("HidayatBMNPro", MODE_PRIVATE).edit().putString("bmn_data", json).apply();
+
+            File extDir = getExternalFilesDir(null);
+            if (extDir != null) {
+                File f = new File(extDir, "Hidayat_Ufone_BMN_Pro_Backup.json");
+                FileOutputStream fos = new FileOutputStream(f);
+                fos.write(json.getBytes("UTF-8"));
+                fos.close();
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private void loadPermanentBackup() {
+        try {
+            String raw = getSharedPreferences("HidayatBMNPro", MODE_PRIVATE).getString("bmn_data", "");
+            if (raw.isEmpty() || raw.equals("[]")) {
+                File extDir = getExternalFilesDir(null);
+                if (extDir != null) {
+                    File f = new File(extDir, "Hidayat_Ufone_BMN_Pro_Backup.json");
+                    if (f.exists()) {
+                        FileInputStream fis = new FileInputStream(f);
+                        byte[] data = new byte[(int) f.length()];
+                        fis.read(data);
+                        fis.close();
+                        raw = new String(data, "UTF-8");
+                    }
+                }
+            }
+            if (!raw.isEmpty()) {
+                JSONArray a = new JSONArray(raw);
+                for (int i = 0; i != a.length(); i++) {
+                    JSONObject o = a.getJSONObject(i);
+                    String n = o.getString("n");
+                    if (!seenNumbers.contains(n)) {
+                        seenNumbers.add(n);
+                        savedNumbers.add(n);
+                        savedDates.add(o.optString("d", "Saved"));
+                        savedTags.add(o.optString("t", "BMN"));
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private void copyAll() {
+        if (savedNumbers.isEmpty()) {
+            Toast.makeText(this, "Abhi koi number jama nahi hua", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i != savedNumbers.size(); i++) {
+            String dt = savedDates.get(i);
+            if (!"ALL".equals(selectedDateFilter) && !selectedDateFilter.equals(dt)) continue;
+            sb.append(savedNumbers.get(i)).append(" (").append(dt).append(")\n");
+        }
+        copyText(sb.toString(), "Numbers Copied! WhatsApp par paste karein");
+    }
+
+    private void copyText(String txt, String msg) {
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm != null) {
+            cm.setPrimaryClip(ClipData.newPlainText("Hidayat BMN", txt));
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private LinearLayout rowLayout(int top, int bot) {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(0, top, 0, bot);
+        l.setLayoutParams(lp);
+        return l;
+    }
+
+    private Button makeBtn(String txt, String fill, String stroke, int sz) {
+        Button b = new Button(this);
+        b.setText(txt);
+        b.setTextColor(Color.WHITE);
+        b.setTextSize(sz);
+        b.setTypeface(null, Typeface.BOLD);
+        b.setBackground(box(fill, stroke, 8));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(36), 1f);
+        lp.setMargins(dp(2), 0, dp(2), 0);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    private GradientDrawable box(String fill, String stroke, int r) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(Color.parseColor(fill));
+        g.setStroke(dp(1), Color.parseColor(stroke));
+        g.setCornerRadius(dp(r));
+        return g;
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    @Override
+    protected void onDestroy() {
+        handler.removeCallbacks(huntRunnable);
+        handler.removeCallbacks(remoteSyncRunnable);
+        super.onDestroy();
+    }
+}
