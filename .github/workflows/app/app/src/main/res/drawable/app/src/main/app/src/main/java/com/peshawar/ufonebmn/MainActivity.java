@@ -422,7 +422,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void copyTxt(String t, String m) {
-        ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
         if (cm != null) { cm.setPrimaryClip(ClipData.newPlainText("HBMN", t)); Toast.makeText(this, m, Toast.LENGTH_SHORT).show(); }
     }
 
