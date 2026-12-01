@@ -31,7 +31,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView tvStats, tvStatus, tvLive, tvNotice, tvLockTitle, tvLockMsg, tvDev;
     private String mode = "CODE9", selectedMode = "CODE9", fromDate = "ALL", toDate = "ALL", offer = "Classic Offer", waAdmin = "923359005000", devId = "HDY-0000", uName = "", uPhone = "";
     private String activeSearchQ = "";
-    private int trialDays = 7, paidDays = 0, dMin = 4800, dMax = 6200, scanned = 0, seqLen = 4, listIdx = 0;
+    private int trialDays = 7, paidDays = 0, dMin = 5000, dMax = 6500, scanned = 0, seqLen = 4, listIdx = 0;
     private boolean hunting = false, webVis = false, locked = false, autoWa = true, busySearch = false, pageReady = false;
     private long seqStart = 2324, seqCur = 2324, seqEnd = 9999999L, loopCnt = 0;
     private final ArrayList<String> seqList = new ArrayList<>();
@@ -146,7 +146,7 @@ public class MainActivity extends AppCompatActivity {
             LinearLayout.LayoutParams wLp = new LinearLayout.LayoutParams(0, dp(46), 0.75f); wLp.setMargins(dp(4), 0, 0, 0); btnWeb.setLayoutParams(wLp);
             btnWeb.setOnClickListener(v -> {
                 webVis = !webVis;
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, webVis ? dp(190) : 2);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, webVis ? dp(230) : 1);
                 lp.setMargins(0, webVis ? dp(4) : 0, 0, 0);
                 webHolder.setLayoutParams(lp);
                 btnWeb.setText(webVis ? "HIDE" : "LIVE SITE");
@@ -154,7 +154,7 @@ public class MainActivity extends AppCompatActivity {
             aRow.addView(btnHunt); aRow.addView(btnWeb); ctrl.addView(aRow); root.addView(ctrl);
 
             webHolder = new LinearLayout(this); webHolder.setOrientation(LinearLayout.VERTICAL);
-            webHolder.setLayoutParams(new LinearLayout.LayoutParams(-1, 2));
+            webHolder.setLayoutParams(new LinearLayout.LayoutParams(-1, 1));
             root.addView(webHolder);
 
             LinearLayout dRow = row(4, 3);
@@ -485,27 +485,48 @@ public class MainActivity extends AppCompatActivity {
         busySearch = true;
         activeSearchQ = q;
         String js = "(function(){"
-            + "var oldSnap=(document.body.innerText||'').match(/033\\d{8}/g)||[];"
-            + "var oldStr=oldSnap.join(',');"
-            + "document.querySelectorAll('div,button,span,a,label').forEach(function(e){var t=(e.innerText||'').trim();if(t.indexOf('" + offer + "')===0||t==='Anywhere')e.click();});"
-            + "var inpEl=null;"
-            + "document.querySelectorAll('input').forEach(function(i){var p=(i.placeholder||'').toLowerCase();var tp=(i.type||'').toLowerCase();if(p.indexOf('digit')!==-1||p.indexOf('enter')!==-1||p.indexOf('number')!==-1||tp==='tel'||tp==='number'||tp==='text'){if(!inpEl)inpEl=i;}});"
-            + "if(inpEl){"
-            + "  inpEl.focus();"
-            + "  var setter=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set;"
-            + "  if(setter)setter.call(inpEl,'" + q + "');else inpEl.value='" + q + "';"
-            + "  inpEl.dispatchEvent(new Event('input',{bubbles:true}));"
-            + "  inpEl.dispatchEvent(new Event('change',{bubbles:true}));"
-            + "  inpEl.dispatchEvent(new KeyboardEvent('keyup',{key:'Enter',keyCode:13,bubbles:true}));"
+            + "function getDocs(){var ds=[document];var ifs=document.querySelectorAll('iframe');for(var k=0;k<ifs.length;k++){try{if(ifs[k].contentDocument)ds.push(ifs[k].contentDocument);}catch(e){}}return ds;}"
+            + "function readAll(ds){var out=[];for(var d=0;d<ds.length;d++){var m=(ds[d].body?ds[d].body.innerText:'').match(/033\\d{8}/g)||[];for(var x=0;x<m.length;x++)if(out.indexOf(m[x])===-1)out.push(m[x]);}return out;}"
+            + "var docs=getDocs();"
+            + "var oldStr=readAll(docs).join(',');"
+            + "for(var d=0;d<docs.length;d++){"
+            + "  docs[d].querySelectorAll('div,button,span,a,label,option').forEach(function(e){var t=(e.innerText||'').trim();if(t.indexOf('" + offer + "')===0||t==='Anywhere')try{e.click();}catch(x){}});"
+            + "  var bestInp=null;"
+            + "  var allInps=docs[d].querySelectorAll('input');"
+            + "  for(var i=0;i<allInps.length;i++){"
+            + "    var el=allInps[i];"
+            + "    var tp=(el.type||'text').toLowerCase();"
+            + "    if(tp==='hidden'||tp==='checkbox'||tp==='radio'||tp==='submit'||tp==='button')continue;"
+            + "    var attr=((el.placeholder||'')+' '+(el.name||'')+' '+(el.id||'')+' '+(el.className||'')).toLowerCase();"
+            + "    if(attr.indexOf('search-global')!==-1||attr.indexOf('header')!==-1)continue;"
+            + "    if(attr.indexOf('digit')!==-1||attr.indexOf('number')!==-1||attr.indexOf('bmn')!==-1||attr.indexOf('enter')!==-1||tp==='tel'||tp==='number'||el.maxLength===7||el.maxLength===8){bestInp=el;break;}"
+            + "    bestInp=el;"
+            + "  }"
+            + "  if(bestInp){"
+            + "    bestInp.scrollIntoView({block:'center'});"
+            + "    bestInp.focus();"
+            + "    bestInp.click();"
+            + "    var win=(docs[d].defaultView||window);"
+            + "    var setter=Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype,'value').set;"
+            + "    if(setter)setter.call(bestInp,'" + q + "');else bestInp.value='" + q + "';"
+            + "    bestInp.setAttribute('value','" + q + "');"
+            + "    bestInp.dispatchEvent(new Event('input',{bubbles:true}));"
+            + "    bestInp.dispatchEvent(new Event('change',{bubbles:true}));"
+            + "    bestInp.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',keyCode:13,which:13,bubbles:true}));"
+            + "    bestInp.dispatchEvent(new KeyboardEvent('keyup',{key:'Enter',keyCode:13,which:13,bubbles:true}));"
+            + "  }"
+            + "  var clicked=false;"
+            + "  docs[d].querySelectorAll('button,a,span,div,input[type=submit],input[type=button]').forEach(function(b){"
+            + "    var tx=(b.innerText||b.value||'').trim().toLowerCase();"
+            + "    if(tx==='search'||tx==='find'||tx==='submit'||tx==='go'){try{b.click();clicked=true;}catch(x){}}"
+            + "  });"
+            + "  if(!clicked)docs[d].querySelectorAll('button,a,span,div').forEach(function(b){if((b.innerText||'').toLowerCase().indexOf('refresh')!==-1)try{b.click();}catch(x){}});"
             + "}"
-            + "var c=false;"
-            + "document.querySelectorAll('button,a,span,div,input[type=submit],input[type=button]').forEach(function(b){var tx=(b.innerText||b.value||'').trim().toLowerCase();if(tx==='search'||tx==='find'||tx==='submit'){b.click();c=true;}});"
-            + "if(!c)document.querySelectorAll('button,a,span,div').forEach(function(b){if((b.innerText||'').toLowerCase().indexOf('refresh')!==-1)b.click();});"
             + "setTimeout(function(){"
-            + "  var m=(document.body.innerText||'').match(/033\\d{8}/g)||[];"
-            + "  var curStr=m.join(',');"
-            + "  if(curStr===oldStr&&'" + q + "'!==''){"
-            + "    setTimeout(function(){var m2=(document.body.innerText||'').match(/033\\d{8}/g)||[];HidayatHunter.onFound(JSON.stringify(m2),'" + q + "'," + isManual + ");},1600);"
+            + "  var ds2=getDocs();"
+            + "  var m=readAll(ds2);"
+            + "  if(m.join(',')===oldStr&&'" + q + "'!==''){"
+            + "    setTimeout(function(){HidayatHunter.onFound(JSON.stringify(readAll(getDocs())),'" + q + "'," + isManual + ");},1800);"
             + "  }else{"
             + "    HidayatHunter.onFound(JSON.stringify(m),'" + q + "'," + isManual + ");"
             + "  }"
