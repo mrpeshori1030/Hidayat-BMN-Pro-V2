@@ -8,6 +8,7 @@ import android.content.res.ColorStateList;
 import android.graphics.*;
 import android.graphics.drawable.*;
 import android.net.Uri;
+import android.net.http.SslError;
 import android.os.*;
 import android.provider.Settings;
 import android.text.*;
@@ -28,12 +29,15 @@ public class MainActivity extends AppCompatActivity {
     private EditText etCustom, etManual, etName, etPhone;
     private Button btnHunt, btnWeb, btnFromDt, btnToDt, btnWaLock, btnSearchMan, btnAutoWa;
     private TextView tvStats, tvStatus, tvLive, tvNotice, tvLockTitle, tvLockMsg, tvDev;
-    private String mode = "CODE9", fromDate = "ALL", toDate = "ALL", offer = "Classic Offer", waAdmin = "923359005000", devId = "HDY-0000", uName = "", uPhone = "";
-    private String activeSearchQ = "", lastRawSnap = "";
+    private String mode = "CODE9", selectedMode = "CODE9", fromDate = "ALL", toDate = "ALL", offer = "Classic Offer", waAdmin = "923359005000", devId = "HDY-0000", uName = "", uPhone = "";
+    private String activeSearchQ = "";
     private int trialDays = 7, paidDays = 0, dMin = 4800, dMax = 6200, scanned = 0, seqLen = 4, listIdx = 0;
-    private boolean hunting = false, webVis = false, locked = false, autoWa = true, busySearch = false;
+    private boolean hunting = false, webVis = false, locked = false, autoWa = true, busySearch = false, pageReady = false;
     private long seqStart = 2324, seqCur = 2324, seqEnd = 9999999L, loopCnt = 0;
     private final ArrayList<String> seqList = new ArrayList<>();
+    private final ArrayList<Button> presetBtns = new ArrayList<>();
+    private final ArrayList<String> presetKeys = new ArrayList<>();
+    private final ArrayList<String> presetLabels = new ArrayList<>();
     private final ArrayList<String> nums = new ArrayList<>(), dts = new ArrayList<>(), tgs = new ArrayList<>();
     private final ArrayList<Long> tms = new ArrayList<>();
     private final HashSet<String> seen = new HashSet<>();
@@ -44,6 +48,11 @@ public class MainActivity extends AppCompatActivity {
     private final Runnable huntTask = new Runnable() {
         @Override public void run() {
             if (!hunting || locked) return;
+            if (!pageReady) {
+                tvLive.setText("⏳ Ufone Website Load Ho Rahi Hai...");
+                h.postDelayed(this, 1500);
+                return;
+            }
             if (busySearch) {
                 h.postDelayed(this, 1200);
                 return;
@@ -88,7 +97,7 @@ public class MainActivity extends AppCompatActivity {
 
             tvNotice = txt("My WhatsApp: " + (uPhone.isEmpty() ? "Set Below" : uPhone) + " • Normal Website Speed", "#F5D06F", 11);
             tvStats = txt("Scanned: 0  |  Saved: 0", "#FFFFFF", 12);
-            tvLive = txt("Golden Series Button Dabaye Ya 4-7 Hindse Check Karein", "#38BDF8", 11);
+            tvLive = txt("⏳ Ufone BMN Site Connect Ho Rahi Hai...", "#38BDF8", 11);
             hdr.addView(tvNotice); hdr.addView(tvStats); hdr.addView(tvLive);
             root.addView(hdr);
 
@@ -109,7 +118,7 @@ public class MainActivity extends AppCompatActivity {
                 if (d.length() < 1 || d.length() > 7) { Toast.makeText(this, "1 se 7 hindse likhein!", Toast.LENGTH_SHORT).show(); return; }
                 if (hunting) toggleHunt();
                 mode = "MANUAL47"; btnSearchMan.setText("⏳ SEARCHING...");
-                tvLive.setText("Manual Check: \"" + d + "\" (Tasalli Se Check Ho Raha Hai...)");
+                tvLive.setText("Manual Check: \"" + d + "\" (Search Ho Raha Hai...)");
                 scrapeJS(d, true);
             });
             cMan.addView(etManual); cMan.addView(btnSearchMan); root.addView(cMan);
@@ -124,23 +133,29 @@ public class MainActivity extends AppCompatActivity {
             btnHunt.setOnClickListener(v -> {
                 if (!hunting) {
                     String t = etCustom.getText().toString().trim();
-                    if (!t.isEmpty()) {
+                    if (!t.isEmpty() && ("CODE9".equals(selectedMode) || seqList.isEmpty())) {
                         loopCnt = 0; seqList.clear(); seqStart = Long.parseLong(t); seqCur = seqStart;
                         seqLen = t.length(); seqEnd = (long) Math.pow(10, seqLen) - 1;
-                        if (seqEnd < 9999999L) seqEnd = 9999999L;
-                        if (!"CODE9".equals(mode)) mode = "CUSTOM";
+                        if (!"CODE9".equals(selectedMode)) { selectedMode = "CUSTOM"; updatePresetHighlight(); }
                     }
+                    mode = selectedMode;
                 }
                 toggleHunt();
             });
             btnWeb = btn("LIVE SITE", "#1E3A5F", "#38BDF8", 12, 46);
             LinearLayout.LayoutParams wLp = new LinearLayout.LayoutParams(0, dp(46), 0.75f); wLp.setMargins(dp(4), 0, 0, 0); btnWeb.setLayoutParams(wLp);
-            btnWeb.setOnClickListener(v -> { webVis = !webVis; webHolder.setVisibility(webVis ? View.VISIBLE : View.GONE); btnWeb.setText(webVis ? "HIDE" : "LIVE SITE"); });
+            btnWeb.setOnClickListener(v -> {
+                webVis = !webVis;
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, webVis ? dp(190) : 2);
+                lp.setMargins(0, webVis ? dp(4) : 0, 0, 0);
+                webHolder.setLayoutParams(lp);
+                btnWeb.setText(webVis ? "HIDE" : "LIVE SITE");
+            });
             aRow.addView(btnHunt); aRow.addView(btnWeb); ctrl.addView(aRow); root.addView(ctrl);
 
             webHolder = new LinearLayout(this); webHolder.setOrientation(LinearLayout.VERTICAL);
-            LinearLayout.LayoutParams whLp = new LinearLayout.LayoutParams(-1, dp(155)); whLp.setMargins(0, dp(4), 0, 0);
-            webHolder.setLayoutParams(whLp); webHolder.setVisibility(View.GONE); root.addView(webHolder);
+            webHolder.setLayoutParams(new LinearLayout.LayoutParams(-1, 2));
+            root.addView(webHolder);
 
             LinearLayout dRow = row(4, 3);
             btnFromDt = btn("📅 FROM: ALL", "#1E293B", "#38BDF8", 11, 38);
@@ -197,7 +212,8 @@ public class MainActivity extends AppCompatActivity {
             rootFrame.addView(lockOverlay);
 
             setContentView(rootFrame); loadData(); refreshUI(); checkLock();
-            h.postDelayed(this::initWeb, 500); h.postDelayed(syncTask, 1500);
+            initWeb();
+            h.postDelayed(syncTask, 1500);
         } catch (Throwable t) {
             TextView e = txt("Error: " + t, "#FFFFFF", 14); e.setBackgroundColor(Color.RED); e.setPadding(30, 60, 30, 30); setContentView(e);
         }
@@ -290,6 +306,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void buildPresetButtons() {
         presetContainer.removeAllViews();
+        presetBtns.clear(); presetKeys.clear(); presetLabels.clear();
         String[][] btns = {
             {"0330-0337 + 9", "CODE9"},
             {"010101 -> 989898", "ABABAB"},
@@ -301,13 +318,29 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout r = null;
         for (int i = 0; i < btns.length; i++) {
             if (i % 2 == 0) { r = row(0, 3); presetContainer.addView(r); }
+            final String lbl = btns[i][0];
             final String mKey = btns[i][1];
-            Button b = btn("⚡ " + btns[i][0] + " ↻", "#1A2942", "#D4AF37", 12, 44);
+            Button b = btn("⚡ " + lbl, "#1A2942", "#D4AF37", 12, 44);
+            presetBtns.add(b); presetKeys.add(mKey); presetLabels.add(lbl);
             b.setOnClickListener(v -> {
+                if (hunting) toggleHunt();
                 if ("CODE9".equals(mKey)) showCode9Dialog();
-                else startGoldenMode(mKey);
+                else selectGoldenMode(mKey, lbl);
             });
             if (r != null) r.addView(b);
+        }
+        updatePresetHighlight();
+    }
+
+    private void updatePresetHighlight() {
+        for (int i = 0; i < presetBtns.size(); i++) {
+            Button b = presetBtns.get(i);
+            String k = presetKeys.get(i);
+            String lbl = presetLabels.get(i);
+            boolean isSel = k.equals(selectedMode);
+            b.setText(isSel ? ("✅ " + lbl) : ("⚡ " + lbl));
+            b.setTextColor(isSel ? Color.BLACK : Color.WHITE);
+            b.setBackground(pressBox(isSel ? "#F59E0B" : "#1A2942", isSel ? "#FEF08A" : "#D4AF37", 8));
         }
     }
 
@@ -324,28 +357,29 @@ public class MainActivity extends AppCompatActivity {
 
         new AlertDialog.Builder(this)
             .setTitle("⚡ 0330-0337 + 9 Strict Series")
-            .setMessage("Apne digits likhein (e.g. 2324). Sirf wohi number show hoga jis mein code (0330-0337) ke foran baad 9 ho AUR aapka likha hua digit bhi us mein ho!")
+            .setMessage("Apne digits likhein (e.g. 2324). Select karne ke baad jab aap START AUTO HUNT dabayenge tabhi shuru hoga!")
             .setView(input)
-            .setPositiveButton("▶ START SERIES", (d, w) -> {
+            .setPositiveButton("✅ SELECT SERIES", (d, w) -> {
                 String val = input.getText().toString().trim();
                 if (val.isEmpty() || val.length() > 7) {
                     Toast.makeText(this, "Meharbani karke 1 se 7 hindse likhein!", Toast.LENGTH_SHORT).show();
                     return;
                 }
-                mode = "CODE9"; loopCnt = 0; listIdx = 0; seqList.clear();
+                selectedMode = "CODE9"; mode = "CODE9"; loopCnt = 0; listIdx = 0; seqList.clear();
                 seqStart = Long.parseLong(val);
                 seqCur = seqStart;
                 seqLen = val.length();
                 seqEnd = (long) Math.pow(10, seqLen) - 1;
                 etCustom.setText(val);
-                if (!hunting) toggleHunt();
+                updatePresetHighlight();
+                tvLive.setText("✅ Selected: 0330-0337 + 9 (" + val + ") — Ab ▶ START AUTO HUNT Dabaye");
             })
             .setNegativeButton("CANCEL", null)
             .show();
     }
 
-    private void startGoldenMode(String mKey) {
-        mode = mKey; loopCnt = 0; listIdx = 0; seqList.clear();
+    private void selectGoldenMode(String mKey, String lbl) {
+        selectedMode = mKey; mode = mKey; loopCnt = 0; listIdx = 0; seqList.clear();
         if ("ABABAB".equals(mKey)) {
             for (int a = 1; a <= 98; a++) { String s = pad2(a); seqList.add(s + s + s); }
         } else if ("XXXABAB".equals(mKey)) {
@@ -358,7 +392,8 @@ public class MainActivity extends AppCompatActivity {
             for (int a = 1; a <= 98; a++) { String s = pad2(a); for (int x = 0; x <= 9; x++) seqList.add(s + s + x + x + x); }
         }
         if (!seqList.isEmpty()) etCustom.setText(seqList.get(0));
-        if (!hunting) toggleHunt();
+        updatePresetHighlight();
+        tvLive.setText("✅ Selected: " + lbl + " — Ab ▶ START AUTO HUNT Dabaye");
     }
 
     private String nextPattern() {
@@ -376,9 +411,12 @@ public class MainActivity extends AppCompatActivity {
 
     @SuppressLint("SetJavaScriptEnabled") private void initWeb() {
         try {
-            webView = new WebView(getApplicationContext());
-            WebSettings ws = webView.getSettings(); ws.setJavaScriptEnabled(true); ws.setDomStorageEnabled(true);
-            ws.setUserAgentString("Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36");
+            webView = new WebView(this);
+            WebSettings ws = webView.getSettings();
+            ws.setJavaScriptEnabled(true);
+            ws.setDomStorageEnabled(true);
+            ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+            ws.setUserAgentString("Mozilla/5.0 (Linux; Android 13; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
             webView.addJavascriptInterface(new Object() {
                 @JavascriptInterface public void onFound(String j, String q, boolean isManual) {
                     h.post(() -> {
@@ -429,11 +467,15 @@ public class MainActivity extends AppCompatActivity {
             }, "HidayatHunter");
             webView.setWebChromeClient(new WebChromeClient());
             webView.setWebViewClient(new WebViewClient() {
+                @Override public void onReceivedSslError(WebView v, SslErrorHandler handler, SslError err) { handler.proceed(); }
                 @Override public void onPageFinished(WebView v, String u) {
+                    pageReady = true;
+                    tvLive.setText("✅ Ufone BMN Ready — Series Select Karke START AUTO HUNT Dabaye");
                     webView.evaluateJavascript("document.querySelectorAll('div,button,span,a,label').forEach(e=>{var t=(e.innerText||'').trim();if(t.indexOf('" + offer + "')===0||t==='Anywhere')e.click();});", null);
                 }
             });
-            webView.setLayoutParams(new LinearLayout.LayoutParams(-1, -1)); webHolder.addView(webView);
+            webView.setLayoutParams(new LinearLayout.LayoutParams(-1, -1));
+            webHolder.addView(webView);
             webView.loadUrl("https://www.ufone.com/BMN/");
         } catch (Throwable ignored) {}
     }
@@ -442,7 +484,33 @@ public class MainActivity extends AppCompatActivity {
         if (webView == null) return;
         busySearch = true;
         activeSearchQ = q;
-        String js = "(function(){var oldSnap=(document.body.innerText||'').match(/033\\d{8}/g)||[];var oldStr=oldSnap.join(',');document.querySelectorAll('div,button,span,a,label').forEach(e=>{var t=(e.innerText||'').trim();if(t.indexOf('" + offer + "')===0||t==='Anywhere')e.click();});var inpEl=null;document.querySelectorAll('input').forEach(i=>{var p=(i.placeholder||'').toLowerCase();if(p.indexOf('digit')!==-1||p.indexOf('enter')!==-1){inpEl=i;}});if(inpEl){inpEl.focus();inpEl.value='';inpEl.dispatchEvent(new Event('input',{bubbles:true}));inpEl.value='" + q + "';inpEl.dispatchEvent(new Event('input',{bubbles:true}));inpEl.dispatchEvent(new Event('change',{bubbles:true}));}var c=false;document.querySelectorAll('button,a,span,div').forEach(b=>{if((b.innerText||'').trim()==='Search'){b.click();c=true;}});if(!c)document.querySelectorAll('button,a,span,div').forEach(b=>{if((b.innerText||'').indexOf('Refresh')!==-1)b.click();});setTimeout(function(){var m=(document.body.innerText||'').match(/033\\d{8}/g)||[];var curStr=m.join(',');if(curStr===oldStr&&'" + q + "'!==''){setTimeout(function(){var m2=(document.body.innerText||'').match(/033\\d{8}/g)||[];HidayatHunter.onFound(JSON.stringify(m2),'" + q + "'," + isManual + ");},1600);}else{HidayatHunter.onFound(JSON.stringify(m),'" + q + "'," + isManual + ");}},3200);})();";
+        String js = "(function(){"
+            + "var oldSnap=(document.body.innerText||'').match(/033\\d{8}/g)||[];"
+            + "var oldStr=oldSnap.join(',');"
+            + "document.querySelectorAll('div,button,span,a,label').forEach(function(e){var t=(e.innerText||'').trim();if(t.indexOf('" + offer + "')===0||t==='Anywhere')e.click();});"
+            + "var inpEl=null;"
+            + "document.querySelectorAll('input').forEach(function(i){var p=(i.placeholder||'').toLowerCase();var tp=(i.type||'').toLowerCase();if(p.indexOf('digit')!==-1||p.indexOf('enter')!==-1||p.indexOf('number')!==-1||tp==='tel'||tp==='number'||tp==='text'){if(!inpEl)inpEl=i;}});"
+            + "if(inpEl){"
+            + "  inpEl.focus();"
+            + "  var setter=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set;"
+            + "  if(setter)setter.call(inpEl,'" + q + "');else inpEl.value='" + q + "';"
+            + "  inpEl.dispatchEvent(new Event('input',{bubbles:true}));"
+            + "  inpEl.dispatchEvent(new Event('change',{bubbles:true}));"
+            + "  inpEl.dispatchEvent(new KeyboardEvent('keyup',{key:'Enter',keyCode:13,bubbles:true}));"
+            + "}"
+            + "var c=false;"
+            + "document.querySelectorAll('button,a,span,div,input[type=submit],input[type=button]').forEach(function(b){var tx=(b.innerText||b.value||'').trim().toLowerCase();if(tx==='search'||tx==='find'||tx==='submit'){b.click();c=true;}});"
+            + "if(!c)document.querySelectorAll('button,a,span,div').forEach(function(b){if((b.innerText||'').toLowerCase().indexOf('refresh')!==-1)b.click();});"
+            + "setTimeout(function(){"
+            + "  var m=(document.body.innerText||'').match(/033\\d{8}/g)||[];"
+            + "  var curStr=m.join(',');"
+            + "  if(curStr===oldStr&&'" + q + "'!==''){"
+            + "    setTimeout(function(){var m2=(document.body.innerText||'').match(/033\\d{8}/g)||[];HidayatHunter.onFound(JSON.stringify(m2),'" + q + "'," + isManual + ");},1600);"
+            + "  }else{"
+            + "    HidayatHunter.onFound(JSON.stringify(m),'" + q + "'," + isManual + ");"
+            + "  }"
+            + "},3200);"
+            + "})();";
         webView.evaluateJavascript(js, null);
     }
 
@@ -581,7 +649,8 @@ public class MainActivity extends AppCompatActivity {
     @SuppressLint("ClickableViewAccessibility") private void addPressAnim(View v) {
         v.setOnTouchListener((view, ev) -> {
             if (ev.getAction() == MotionEvent.ACTION_DOWN) {
-                view.animate().scaleX(0.94f).scaleY(0.94f).alpha(0.75f).setDuration(70).start();
+                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                view.animate().scaleX(0.90f).scaleY(0.90f).alpha(0.65f).setDuration(60).start();
             } else if (ev.getAction() == MotionEvent.ACTION_UP || ev.getAction() == MotionEvent.ACTION_CANCEL) {
                 view.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(90).start();
             }
@@ -606,7 +675,7 @@ public class MainActivity extends AppCompatActivity {
     private Drawable pressBox(String bg, String st, int r) {
         GradientDrawable base = box(bg, st, r);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            return new RippleDrawable(ColorStateList.valueOf(Color.parseColor("#66FFFFFF")), base, base);
+            return new RippleDrawable(ColorStateList.valueOf(Color.parseColor("#88FFFFFF")), base, base);
         }
         return base;
     }
