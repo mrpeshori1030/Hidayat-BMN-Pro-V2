@@ -524,4 +524,203 @@ public class MainActivity extends AppCompatActivity {
             + "    var allInps=docs[d].querySelectorAll('input');"
             + "    for(var i=0;i<allInps.length;i++){"
             + "      var el=allInps[i];"
-            + "
+            + "      var tp=(el.type||'text').toLowerCase();"
+            + "      var ph=(el.placeholder||'').toLowerCase();"
+            + "      if(tp==='hidden'||tp==='checkbox'||tp==='radio'||tp==='submit'||tp==='button')continue;"
+            + "      if(ph==='search...')continue;"
+            + "      bestInp=el;"
+            + "    }"
+            + "  }"
+            + "  if(bestInp){"
+            + "    bestInp.scrollIntoView({block:'center'});"
+            + "    bestInp.focus();"
+            + "    bestInp.click();"
+            + "    var win=(docs[d].defaultView||window);"
+            + "    var setter=Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype,'value').set;"
+            + "    if(setter)setter.call(bestInp,'" + q + "');else bestInp.value='" + q + "';"
+            + "    bestInp.setAttribute('value','" + q + "');"
+            + "    bestInp.dispatchEvent(new Event('input',{bubbles:true}));"
+            + "    bestInp.dispatchEvent(new Event('change',{bubbles:true}));"
+            + "  }"
+            + "  if(searchBtn)try{searchBtn.click();}catch(x){}"
+            + "}"
+            + "setTimeout(function(){"
+            + "  var m=readResults(getDocs());"
+            + "  if(m.join(',')===oldStr&&'" + q + "'!==''){"
+            + "    setTimeout(function(){HidayatHunter.onFound(JSON.stringify(readResults(getDocs())),'" + q + "'," + isManual + ");},1800);"
+            + "  }else{"
+            + "    HidayatHunter.onFound(JSON.stringify(m),'" + q + "'," + isManual + ");"
+            + "  }"
+            + "},3200);"
+            + "})();";
+        webView.evaluateJavascript(js, null);
+    }
+
+    private String nextDate(String cur) {
+        ArrayList<String> ud = new ArrayList<>(); ud.add("ALL");
+        for (String d : dts) if (!ud.contains(d)) ud.add(d);
+        return ud.get((ud.indexOf(cur) + 1) % ud.size());
+    }
+
+    private boolean inRange(int idx) {
+        String d = dts.get(idx);
+        if (!"ALL".equals(fromDate) && "ALL".equals(toDate)) return d.equals(fromDate);
+        if ("ALL".equals(fromDate) && !"ALL".equals(toDate)) return d.equals(toDate);
+        if (!"ALL".equals(fromDate) && !"ALL".equals(toDate)) {
+            int iFrom = dts.indexOf(fromDate), iTo = dts.lastIndexOf(toDate);
+            if (iFrom > iTo) { int tmp = iFrom; iFrom = iTo; iTo = tmp; }
+            return idx >= iFrom && idx <= iTo;
+        }
+        return true;
+    }
+
+    private void syncConfig() {
+        new Thread(() -> {
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(CFG_URL + "?t=" + System.currentTimeMillis()).openConnection();
+                c.setConnectTimeout(5000); BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream()));
+                StringBuilder sb = new StringBuilder(); String l; while ((l = br.readLine()) != null) sb.append(l); br.close();
+                JSONObject cfg = new JSONObject(sb.toString());
+                String st = cfg.optString("status", "ON").toUpperCase();
+                waAdmin = cfg.optString("whatsapp", "923359005000"); trialDays = cfg.optInt("trial_days", 7);
+                offer = cfg.optString("offer", "Classic Offer");
+                JSONObject uObj = cfg.optJSONObject("users"); paidDays = uObj != null ? uObj.optInt(devId, 0) : 0;
+                String nt = cfg.optString("notice", "");
+                h.post(() -> {
+                    if (!nt.isEmpty() && uPhone.isEmpty()) tvNotice.setText(nt);
+                    if ("OFF".equals(st)) { locked = true; if (hunting) toggleHunt(); tvLockTitle.setText("⛔ APP LOCKED BY ADMIN"); lockOverlay.setVisibility(View.VISIBLE); }
+                    else checkLock();
+                });
+            } catch (Throwable ignored) {}
+        }).start();
+    }
+
+    @SuppressLint("HardwareIds") private void initDevice() {
+        String id = Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID);
+        devId = "HDY-" + (Math.abs((id == null ? "PK99" : id).hashCode()) % 9000 + 1000);
+        SharedPreferences sp = getSharedPreferences("HBMN", MODE_PRIVATE);
+        uName = sp.getString("n", ""); uPhone = sp.getString("p", "");
+        if (sp.getLong("ms", 0L) == 0L) sp.edit().putLong("ms", System.currentTimeMillis()).apply();
+    }
+
+    private String remLabel() {
+        if (paidDays > 0) return "VIP (" + paidDays + " Days)";
+        long left = Math.max(0, trialDays - (System.currentTimeMillis() - getSharedPreferences("HBMN", MODE_PRIVATE).getLong("ms", System.currentTimeMillis())) / 86400000L);
+        return left > 0 ? ("TRIAL: " + left + " Days Left") : "EXPIRED";
+    }
+
+    private void checkLock() {
+        tvDev.setText("ID: " + devId + " | " + remLabel());
+        long el = (System.currentTimeMillis() - getSharedPreferences("HBMN", MODE_PRIVATE).getLong("ms", System.currentTimeMillis())) / 86400000L;
+        if (paidDays <= 0 && el >= trialDays) {
+            locked = true; if (hunting) toggleHunt();
+            tvLockTitle.setText("⛔ " + trialDays + "-DAY FREE TRIAL KHATAM");
+            tvLockMsg.setText("\nNaam: " + uName + "\nDevice ID: " + devId + "\n\n30 Din package ke liye WhatsApp karein:\n");
+            lockOverlay.setVisibility(View.VISIBLE); tvStatus.setText("● EXPIRED"); tvStatus.setTextColor(Color.RED);
+        } else {
+            locked = false; lockOverlay.setVisibility(View.GONE);
+            tvStatus.setText(hunting ? "● BG HUNTING" : (paidDays > 0 ? "● VIP" : "● TRIAL")); tvStatus.setTextColor(Color.parseColor("#4ADE80"));
+        }
+    }
+
+    private void toggleHunt() {
+        if (locked) return;
+        hunting = !hunting;
+        busySearch = false;
+        btnHunt.setText(hunting ? "⏹ STOP HUNTING" : "▶ START AUTO HUNT");
+        btnHunt.setBackground(pressBox(hunting ? "#DC2626" : "#16A34A", hunting ? "#FCA5A5" : "#4ADE80", 10));
+        setBgMode(hunting);
+        checkLock(); h.removeCallbacks(huntTask); if (hunting) h.post(huntTask);
+    }
+
+    private void refreshUI() {
+        tvStats.setText("Scanned: " + scanned + "  |  Saved: " + nums.size()); listContainer.removeAllViews(); int c = 0;
+        for (int i = nums.size() - 1; i >= 0; i--) {
+            if (!inRange(i)) continue; c++;
+            final String n = nums.get(i), d = dts.get(i), t = tgs.get(i);
+            LinearLayout r = row(0, 3); r.setGravity(Gravity.CENTER_VERTICAL); r.setBackground(pressBox("#13233D", "#334155", 8)); r.setPadding(dp(8), dp(6), dp(8), dp(6));
+            LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+            col.addView(txt(c + ".  " + n, "#FFFFFF", 16)); col.addView(txt(d + "  •  " + t, "#CBD5E1", 11));
+            TextView cp = txt("WA SEND", "#4ADE80", 11); cp.setBackground(pressBox("#064E3B", "#10B981", 8)); cp.setPadding(dp(10), dp(6), dp(10), dp(6));
+            r.addView(col); r.addView(cp); addPressAnim(r);
+            r.setOnClickListener(v -> sendToMyWhatsApp("✅ *Ufone Golden Number:* " + n + " (" + t + ")"));
+            listContainer.addView(r);
+        }
+    }
+
+    private void saveData() {
+        try {
+            JSONArray a = new JSONArray();
+            for (int i = 0; i < nums.size(); i++) a.put(new JSONObject().put("n", nums.get(i)).put("d", dts.get(i)).put("t", tgs.get(i)).put("m", tms.get(i)));
+            String raw = a.toString();
+            getSharedPreferences("HBMN", MODE_PRIVATE).edit().putString("data", raw).apply();
+            File ext = getExternalFilesDir(null);
+            if (ext != null) { FileOutputStream fos = new FileOutputStream(new File(ext, "Hidayat_BMN_Permanent.json")); fos.write(raw.getBytes("UTF-8")); fos.close(); }
+        } catch (Throwable ignored) {}
+    }
+
+    private void loadData() {
+        try {
+            String raw = getSharedPreferences("HBMN", MODE_PRIVATE).getString("data", "");
+            if (raw.isEmpty() || "[]".equals(raw)) {
+                File ext = getExternalFilesDir(null);
+                if (ext != null) { File f = new File(ext, "Hidayat_BMN_Permanent.json"); if (f.exists()) { FileInputStream fis = new FileInputStream(f); byte[] b = new byte[(int) f.length()]; fis.read(b); fis.close(); raw = new String(b, "UTF-8"); } }
+            }
+            if (!raw.isEmpty()) {
+                JSONArray a = new JSONArray(raw);
+                for (int i = 0; i < a.length(); i++) {
+                    JSONObject o = a.getJSONObject(i); String n = o.getString("n");
+                    if (!seen.contains(n)) { seen.add(n); nums.add(n); dts.add(o.optString("d", "Saved")); tgs.add(o.optString("t", "BMN")); tms.add(o.optLong("m", System.currentTimeMillis())); }
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private void openWA(String m) {
+        try {
+            String full = m + "\n\n*Naam:* " + uName + "\n*Mobile:* " + uPhone + "\n*Device ID:* " + devId;
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?phone=" + waAdmin + "&text=" + URLEncoder.encode(full, "UTF-8"))));
+        } catch (Throwable e) { copyTxt(devId, "ID Copied: " + devId); }
+    }
+
+    private void copyTxt(String t, String m) {
+        android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (cm != null) { cm.setPrimaryClip(ClipData.newPlainText("HBMN", t)); Toast.makeText(this, m, Toast.LENGTH_SHORT).show(); }
+    }
+
+    @SuppressLint("ClickableViewAccessibility") private void addPressAnim(View v) {
+        v.setOnTouchListener((view, ev) -> {
+            if (ev.getAction() == MotionEvent.ACTION_DOWN) {
+                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                view.animate().scaleX(0.90f).scaleY(0.90f).alpha(0.65f).setDuration(60).start();
+            } else if (ev.getAction() == MotionEvent.ACTION_UP || ev.getAction() == MotionEvent.ACTION_CANCEL) {
+                view.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(90).start();
+            }
+            return false;
+        });
+    }
+
+    private LinearLayout col(String bg, int p) { LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); l.setBackgroundColor(Color.parseColor(bg)); l.setPadding(dp(p), dp(p), dp(p), dp(p)); return l; }
+    private LinearLayout overlay(String bg) { LinearLayout l = col(bg, 20); l.setGravity(Gravity.CENTER); l.setClickable(true); return l; }
+    private LinearLayout row(int t, int b) { LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.HORIZONTAL); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.setMargins(0, dp(t), 0, dp(b)); l.setLayoutParams(lp); return l; }
+    private TextView txt(String s, String c, int sz) { TextView t = new TextView(this); t.setText(s); t.setTextColor(Color.parseColor(c)); t.setTextSize(sz); t.setTypeface(null, Typeface.BOLD); return t; }
+    private TextView centerTxt(String s, String c, int sz) { TextView t = txt(s, c, sz); t.setGravity(Gravity.CENTER); return t; }
+    private EditText inp(String h, String hc, String bg, String st, int ht) { EditText e = new EditText(this); e.setHint(h); e.setHintTextColor(Color.parseColor(hc)); e.setTextColor(Color.WHITE); e.setTextSize(13); e.setTypeface(null, Typeface.BOLD); e.setBackground(box(bg, st, 7)); e.setPadding(dp(8), dp(6), dp(8), dp(6)); e.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(ht))); return e; }
+    private Button btn(String s, String bg, String st, int sz, int ht) {
+        Button b = new Button(this); b.setText(s); b.setTextColor(Color.WHITE); b.setTextSize(sz); b.setTypeface(null, Typeface.BOLD); b.setPadding(dp(4), 0, dp(4), 0);
+        b.setBackground(pressBox(bg, st, 8));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(ht), 1f); lp.setMargins(dp(2), 0, dp(2), 0); b.setLayoutParams(lp);
+        addPressAnim(b);
+        return b;
+    }
+    private GradientDrawable box(String bg, String st, int r) { GradientDrawable g = new GradientDrawable(); g.setColor(Color.parseColor(bg)); g.setStroke(dp(1), Color.parseColor(st)); g.setCornerRadius(dp(r)); return g; }
+    private Drawable pressBox(String bg, String st, int r) {
+        GradientDrawable base = box(bg, st, r);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            return new RippleDrawable(ColorStateList.valueOf(Color.parseColor("#88FFFFFF")), base, base);
+        }
+        return base;
+    }
+    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+    @Override protected void onDestroy() { h.removeCallbacks(huntTask); h.removeCallbacks(syncTask); setBgMode(false); super.onDestroy(); }
+}
