@@ -1,9 +1,11 @@
 package com.peshawar.ufonebmn;
 
 import android.annotation.SuppressLint;
+import android.app.AlertDialog;
 import android.content.*;
+import android.content.res.ColorStateList;
 import android.graphics.*;
-import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.*;
 import android.net.Uri;
 import android.os.*;
 import android.provider.Settings;
@@ -28,7 +30,7 @@ public class MainActivity extends AppCompatActivity {
     private String mode = "CODE9", fromDate = "ALL", toDate = "ALL", offer = "Classic Offer", waAdmin = "923359005000", devId = "HDY-0000", uName = "", uPhone = "";
     private int trialDays = 7, paidDays = 0, dMin = 2800, dMax = 4000, scanned = 0, seqLen = 4, listIdx = 0;
     private boolean hunting = false, webVis = false, locked = false;
-    private long seqStart = 9000, seqCur = 9000, seqEnd = 99999999L, loopCnt = 0;
+    private long seqStart = 2324, seqCur = 2324, seqEnd = 9999999L, loopCnt = 0;
     private final ArrayList<String> seqList = new ArrayList<>();
     private final ArrayList<String> nums = new ArrayList<>(), dts = new ArrayList<>(), tgs = new ArrayList<>();
     private final ArrayList<Long> tms = new ArrayList<>();
@@ -73,7 +75,7 @@ public class MainActivity extends AppCompatActivity {
 
             tvNotice = txt("Classic Offer • All Golden Series Exact Match", "#F5D06F", 11);
             tvStats = txt("Scanned: 0  |  Saved: 0", "#FFFFFF", 12);
-            tvLive = txt("Golden Series Button Dabaye Ya 4-7 Hindse Check Karein", "#38BDF8", 11);
+            tvLive = txt("Golden Series Button Dabaye Ya Manual Digits Check Karein", "#38BDF8", 11);
             hdr.addView(tvNotice); hdr.addView(tvStats); hdr.addView(tvLive);
             root.addView(hdr);
 
@@ -83,23 +85,23 @@ public class MainActivity extends AppCompatActivity {
             buildPresetButtons();
 
             LinearLayout cMan = row(1, 3); cMan.setBackground(box("#172554", "#3B82F6", 9)); cMan.setPadding(dp(4), dp(4), dp(4), dp(4));
-            etManual = inp("4 se 7 Hindse Manual (e.g. 5551234)", "#93C5FD", "#0F172A", "#60A5FA", 44);
+            etManual = inp("Koi Bhi Digits Manual (e.g. 5551234)", "#93C5FD", "#0F172A", "#60A5FA", 44);
             etManual.setInputType(InputType.TYPE_CLASS_NUMBER); etManual.setFilters(new InputFilter[]{new InputFilter.LengthFilter(7)});
             etManual.setLayoutParams(new LinearLayout.LayoutParams(0, dp(44), 1.35f));
-            btnSearchMan = btn("🔍 4-7 MANUAL", "#2563EB", "#93C5FD", 12, 44);
+            btnSearchMan = btn("🔍 MANUAL FINDER", "#2563EB", "#93C5FD", 12, 44);
             LinearLayout.LayoutParams s7Lp = new LinearLayout.LayoutParams(0, dp(44), 1.0f); s7Lp.setMargins(dp(4), 0, 0, 0); btnSearchMan.setLayoutParams(s7Lp);
             btnSearchMan.setOnClickListener(v -> {
                 if (locked) return;
                 String d = etManual.getText().toString().trim();
-                if (d.length() < 4 || d.length() > 7) { Toast.makeText(this, "4 se 7 hindse likhein!", Toast.LENGTH_SHORT).show(); return; }
+                if (d.isEmpty()) { Toast.makeText(this, "Koi bhi digits likhein!", Toast.LENGTH_SHORT).show(); return; }
                 if (hunting) toggleHunt();
                 mode = "MANUAL47"; btnSearchMan.setText("⏳ CHECKING...");
-                tvLive.setText("Manual Check: \"" + d + "\" (Intezar karein...)"); scrapeJS(d);
+                tvLive.setText("Manual Check: \"" + d + "\" (Har Code Mein Search...)"); scrapeJS(d);
             });
             cMan.addView(etManual); cMan.addView(btnSearchMan); root.addView(cMan);
 
             LinearLayout ctrl = col("#0F1D33", 4); ctrl.setBackground(box("#0F1D33", "#334155", 9));
-            etCustom = inp("9-Series ke 4 Hindse (e.g. 9123) ya Custom Series", "#94A3B8", "#162844", "#475569", 40);
+            etCustom = inp("4-7 Hindse (e.g. 2324) ya Custom Series likhein", "#94A3B8", "#162844", "#475569", 40);
             etCustom.setInputType(InputType.TYPE_CLASS_NUMBER); ctrl.addView(etCustom);
 
             LinearLayout aRow = row(4, 0);
@@ -109,8 +111,10 @@ public class MainActivity extends AppCompatActivity {
                 if (!hunting) {
                     String t = etCustom.getText().toString().trim();
                     if (!t.isEmpty()) {
-                        loopCnt = 0; seqStart = Long.parseLong(t); seqCur = seqStart; seqEnd = 99999999L; seqLen = t.length();
-                        mode = (t.length() == 4 && t.startsWith("9")) ? "CODE9" : "CUSTOM";
+                        loopCnt = 0; seqList.clear(); seqStart = Long.parseLong(t); seqCur = seqStart;
+                        seqLen = t.length(); seqEnd = (long) Math.pow(10, seqLen) - 1;
+                        if (seqEnd < 9999999L) seqEnd = 9999999L;
+                        if (!"CODE9".equals(mode)) mode = "CUSTOM";
                     }
                 }
                 toggleHunt();
@@ -200,19 +204,50 @@ public class MainActivity extends AppCompatActivity {
             if (i % 2 == 0) { r = row(0, 3); presetContainer.addView(r); }
             final String mKey = btns[i][1];
             Button b = btn("⚡ " + btns[i][0] + " ↻", "#1A2942", "#D4AF37", 12, 44);
-            b.setOnClickListener(v -> startGoldenMode(mKey));
+            b.setOnClickListener(v -> {
+                if ("CODE9".equals(mKey)) showCode9Dialog();
+                else startGoldenMode(mKey);
+            });
             if (r != null) r.addView(b);
         }
     }
 
+    private void showCode9Dialog() {
+        if (locked) return;
+        EditText input = new EditText(this);
+        input.setHint("1 se 7 hindse likhein (e.g. 2324)");
+        input.setInputType(InputType.TYPE_CLASS_NUMBER);
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(7)});
+        input.setTextSize(16);
+        input.setTypeface(null, Typeface.BOLD);
+        String cur = etCustom.getText().toString().trim();
+        if (!cur.isEmpty() && cur.length() <= 7) input.setText(cur);
+
+        new AlertDialog.Builder(this)
+            .setTitle("⚡ 0330-0337 + 9 Strict Series")
+            .setMessage("Apne digits likhein (e.g. 2324). Sirf wohi number show hoga jis mein code (0330-0337) ke foran baad 9 ho AUR aapka likha hua digit bhi us mein ho!")
+            .setView(input)
+            .setPositiveButton("▶ START SERIES", (d, w) -> {
+                String val = input.getText().toString().trim();
+                if (val.isEmpty() || val.length() > 7) {
+                    Toast.makeText(this, "Meharbani karke 1 se 7 hindse likhein!", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                mode = "CODE9"; loopCnt = 0; listIdx = 0; seqList.clear();
+                seqStart = Long.parseLong(val);
+                seqCur = seqStart;
+                seqLen = val.length();
+                seqEnd = (long) Math.pow(10, seqLen) - 1;
+                etCustom.setText(val);
+                if (!hunting) toggleHunt();
+            })
+            .setNegativeButton("CANCEL", null)
+            .show();
+    }
+
     private void startGoldenMode(String mKey) {
         mode = mKey; loopCnt = 0; listIdx = 0; seqList.clear();
-        if ("CODE9".equals(mKey)) {
-            String c4 = etCustom.getText().toString().trim();
-            seqStart = c4.length() == 4 ? Long.parseLong(c4) : 9000; seqLen = 4;
-            if (c4.length() != 4) etCustom.setText("9000");
-            seqCur = seqStart; seqEnd = 99999999L;
-        } else if ("ABABAB".equals(mKey)) {
+        if ("ABABAB".equals(mKey)) {
             for (int a = 1; a <= 98; a++) { String s = pad2(a); seqList.add(s + s + s); }
         } else if ("XXXABAB".equals(mKey)) {
             for (int x = 1; x <= 9; x++) for (int a = 1; a <= 98; a++) { String s = pad2(a); seqList.add("" + x + x + x + s + s); }
@@ -258,22 +293,22 @@ public class MainActivity extends AppCompatActivity {
                                 boolean okPfx = n.length() == 11 && n.startsWith("033") && n.charAt(3) >= '0' && n.charAt(3) <= '7';
                                 boolean match = false;
                                 if ("CODE9".equals(mode)) {
-                                    match = okPfx && n.charAt(4) == '9';
+                                    match = okPfx && n.charAt(4) == '9' && (q.isEmpty() || n.substring(4).contains(q));
                                 } else if ("MANUAL47".equals(mode)) {
-                                    match = okPfx && (n.endsWith(q) || n.contains(q));
+                                    match = okPfx && n.contains(q);
                                     if (match) hitManual = true;
                                 } else {
                                     match = okPfx && (q.isEmpty() || n.contains(q));
                                 }
                                 if (match && !seen.contains(n)) {
                                     seen.add(n); nums.add(n); dts.add(td); tms.add(now);
-                                    tgs.add("CODE9".equals(mode) ? n.substring(0, 4) + "-9 (" + q + ")" : ("Golden: " + q));
+                                    tgs.add("CODE9".equals(mode) ? n.substring(0, 4) + "-9 + " + q : ("Match: " + q));
                                     added = true;
                                 }
                             }
                             if ("MANUAL47".equals(mode)) {
-                                btnSearchMan.setText("🔍 4-7 MANUAL");
-                                tvLive.setText(hitManual ? "✅ MIL GAYA: \"" + q + "\" Save Ho Gaya! (Ruk Gaya)" : "❌ \"" + q + "\" Available Nahi — Naya Likhein");
+                                btnSearchMan.setText("🔍 MANUAL FINDER");
+                                tvLive.setText(hitManual ? "✅ MIL GAYA: \"" + q + "\" Save Ho Gaya! (Copy Karein)" : "❌ \"" + q + "\" Available Nahi — Naya Likhein");
                             }
                             if (added) saveData();
                             refreshUI();
@@ -369,7 +404,7 @@ public class MainActivity extends AppCompatActivity {
         if (locked) return;
         hunting = !hunting;
         btnHunt.setText(hunting ? "⏹ STOP HUNTING" : "▶ START AUTO HUNT");
-        btnHunt.setBackground(box(hunting ? "#DC2626" : "#16A34A", hunting ? "#FCA5A5" : "#4ADE80", 10));
+        btnHunt.setBackground(pressBox(hunting ? "#DC2626" : "#16A34A", hunting ? "#FCA5A5" : "#4ADE80", 10));
         checkLock(); h.removeCallbacks(huntTask); if (hunting) h.post(huntTask);
     }
 
@@ -378,11 +413,12 @@ public class MainActivity extends AppCompatActivity {
         for (int i = nums.size() - 1; i >= 0; i--) {
             if (!inRange(i)) continue; c++;
             final String n = nums.get(i), d = dts.get(i), t = tgs.get(i);
-            LinearLayout r = row(0, 3); r.setGravity(Gravity.CENTER_VERTICAL); r.setBackground(box("#13233D", "#334155", 8)); r.setPadding(dp(8), dp(6), dp(8), dp(6));
+            LinearLayout r = row(0, 3); r.setGravity(Gravity.CENTER_VERTICAL); r.setBackground(pressBox("#13233D", "#334155", 8)); r.setPadding(dp(8), dp(6), dp(8), dp(6));
             LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
             col.addView(txt(c + ".  " + n, "#FFFFFF", 16)); col.addView(txt(d + "  •  " + t, "#CBD5E1", 11));
-            TextView cp = txt("COPY", "#4ADE80", 12); cp.setBackground(box("#064E3B", "#10B981", 8)); cp.setPadding(dp(12), dp(6), dp(12), dp(6));
-            r.addView(col); r.addView(cp); r.setOnClickListener(v -> copyTxt(n, "Copied: " + n)); listContainer.addView(r);
+            TextView cp = txt("COPY", "#4ADE80", 12); cp.setBackground(pressBox("#064E3B", "#10B981", 8)); cp.setPadding(dp(12), dp(6), dp(12), dp(6));
+            r.addView(col); r.addView(cp); addPressAnim(r);
+            r.setOnClickListener(v -> copyTxt(n, "Copied: " + n)); listContainer.addView(r);
         }
     }
 
@@ -426,14 +462,38 @@ public class MainActivity extends AppCompatActivity {
         if (cm != null) { cm.setPrimaryClip(ClipData.newPlainText("HBMN", t)); Toast.makeText(this, m, Toast.LENGTH_SHORT).show(); }
     }
 
+    @SuppressLint("ClickableViewAccessibility") private void addPressAnim(View v) {
+        v.setOnTouchListener((view, ev) -> {
+            if (ev.getAction() == MotionEvent.ACTION_DOWN) {
+                view.animate().scaleX(0.94f).scaleY(0.94f).alpha(0.75f).setDuration(70).start();
+            } else if (ev.getAction() == MotionEvent.ACTION_UP || ev.getAction() == MotionEvent.ACTION_CANCEL) {
+                view.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(90).start();
+            }
+            return false;
+        });
+    }
+
     private LinearLayout col(String bg, int p) { LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); l.setBackgroundColor(Color.parseColor(bg)); l.setPadding(dp(p), dp(p), dp(p), dp(p)); return l; }
     private LinearLayout overlay(String bg) { LinearLayout l = col(bg, 20); l.setGravity(Gravity.CENTER); l.setClickable(true); return l; }
     private LinearLayout row(int t, int b) { LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.HORIZONTAL); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.setMargins(0, dp(t), 0, dp(b)); l.setLayoutParams(lp); return l; }
     private TextView txt(String s, String c, int sz) { TextView t = new TextView(this); t.setText(s); t.setTextColor(Color.parseColor(c)); t.setTextSize(sz); t.setTypeface(null, Typeface.BOLD); return t; }
     private TextView centerTxt(String s, String c, int sz) { TextView t = txt(s, c, sz); t.setGravity(Gravity.CENTER); return t; }
     private EditText inp(String h, String hc, String bg, String st, int ht) { EditText e = new EditText(this); e.setHint(h); e.setHintTextColor(Color.parseColor(hc)); e.setTextColor(Color.WHITE); e.setTextSize(13); e.setTypeface(null, Typeface.BOLD); e.setBackground(box(bg, st, 7)); e.setPadding(dp(8), dp(6), dp(8), dp(6)); e.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(ht))); return e; }
-    private Button btn(String s, String bg, String st, int sz, int ht) { Button b = new Button(this); b.setText(s); b.setTextColor(Color.WHITE); b.setTextSize(sz); b.setTypeface(null, Typeface.BOLD); b.setPadding(dp(4), 0, dp(4), 0); b.setBackground(box(bg, st, 8)); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(ht), 1f); lp.setMargins(dp(2), 0, dp(2), 0); b.setLayoutParams(lp); return b; }
+    private Button btn(String s, String bg, String st, int sz, int ht) {
+        Button b = new Button(this); b.setText(s); b.setTextColor(Color.WHITE); b.setTextSize(sz); b.setTypeface(null, Typeface.BOLD); b.setPadding(dp(4), 0, dp(4), 0);
+        b.setBackground(pressBox(bg, st, 8));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(ht), 1f); lp.setMargins(dp(2), 0, dp(2), 0); b.setLayoutParams(lp);
+        addPressAnim(b);
+        return b;
+    }
     private GradientDrawable box(String bg, String st, int r) { GradientDrawable g = new GradientDrawable(); g.setColor(Color.parseColor(bg)); g.setStroke(dp(1), Color.parseColor(st)); g.setCornerRadius(dp(r)); return g; }
+    private Drawable pressBox(String bg, String st, int r) {
+        GradientDrawable base = box(bg, st, r);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            return new RippleDrawable(ColorStateList.valueOf(Color.parseColor("#66FFFFFF")), base, base);
+        }
+        return base;
+    }
     private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
     @Override protected void onDestroy() { h.removeCallbacks(huntTask); h.removeCallbacks(syncTask); super.onDestroy(); }
 }
