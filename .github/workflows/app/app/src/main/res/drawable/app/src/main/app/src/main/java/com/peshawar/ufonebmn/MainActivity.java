@@ -21,7 +21,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
-import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.Nullable;
@@ -147,7 +146,7 @@ public class MainActivity extends AppCompatActivity {
         if (ownerDeviceId != null && !ownerDeviceId.equals(currentDeviceId)) {
             Toast.makeText(
                     this,
-                    "Is WhatsApp number par pehle se bana hua hai (kisi aur mobile par registered hai).",
+                    "Is WhatsApp number pe pehle se ek mobile mein account chal raha hai.",
                     Toast.LENGTH_LONG
             ).show();
             return false;
@@ -224,7 +223,6 @@ public class MainActivity extends AppCompatActivity {
         return false;
     }
 
-    @Override
     public void run() {
         mainHandler.post(() -> {
             // UI runner hook
